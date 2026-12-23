@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gráfica de Keepa en Amazon (Safari)
 // @namespace    keepa-safari-stay
-// @version      1.5.0
+// @version      1.5.1
 // @author       yuskilabs
 // @description  Muestra el historial de precios de Keepa en las páginas de producto de Amazon. No oficial, sin relación con Keepa.
 // @match        *://*.amazon.es/*
@@ -29,8 +29,11 @@
   'use strict';
 
   if (window.top !== window.self) return;
-  if (document.documentElement.dataset.kpsActivo) return;
-  document.documentElement.dataset.kpsActivo = '1';
+  // Si Stay lo ejecuta dos veces, manda la última y la anterior se retira sola.
+  const TURNO = String(Date.now()) + Math.random();
+  document.documentElement.dataset.kpsActivo = TURNO;
+  const vigente = () => document.documentElement.dataset.kpsActivo === TURNO;
+  document.querySelectorAll('#kps-panel, #kps-globo, #kps-grande').forEach((n) => n.remove());
 
   // ---------- Tienda y ajustes ----------
 
@@ -308,14 +311,28 @@
     return { host, mostrar(nuevo) { if (nuevo !== asin) { asin = nuevo; dibujar(); } } };
   }
 
+  const visible = (host) => {
+    const c = host.getBoundingClientRect();
+    return host.isConnected && c.width >= 250 && c.height > 20;
+  };
+
+  // Prueba los sitios por orden y descarta los que estén ocultos. Los de reserva
+  // solo se usan con la página ya cargada, para no quedarse arriba antes de tiempo.
   function colocar(host) {
     const movil = innerWidth < 768;
-    const antes = movil ? [] : ['#bottomRow', '#ATFCriticalFeaturesDataContainer', '#hover-zoom-end'];
-    const despues = movil
-      ? ['#ATFCriticalFeaturesDataContainer', '#productTitleGroupAnchor', '#title_feature_div', '#title', '#ppd']
-      : ['#ppd', '#title_feature_div', '#title'];
-    for (const s of antes) { const n = buscar(s); if (n) { n.before(host); return true; } }
-    for (const s of despues) { const n = buscar(s); if (n) { n.after(host); return true; } }
+    const sitios = movil
+      ? [['#ATFCriticalFeaturesDataContainer', 'after'], ['#productTitleGroupAnchor', 'after'], ['#title_feature_div', 'after'],
+        ['#title', 'after'], ['#ppd', 'after']]
+      : [['#bottomRow', 'before'], ['#ATFCriticalFeaturesDataContainer', 'before'], ['#hover-zoom-end', 'before'],
+        ['#ppd', 'after'], ['#title_feature_div', 'after'], ['#title', 'after']];
+    if (document.readyState === 'complete') sitios.push(['#dp', 'prepend'], ['#dp-container', 'prepend'], ['body', 'prepend']);
+    for (const [selector, modo] of sitios) {
+      const n = buscar(selector);
+      if (!n) continue;
+      n[modo](host);
+      if (visible(host)) return true;
+      host.remove();
+    }
     return false;
   }
 
@@ -323,15 +340,32 @@
     const asin = asinActual();
     if (!asin) { if (panel) panel.host.remove(); return; }
     if (!panel) panel = crearPanel();
-    if (!panel.host.isConnected && !colocar(panel.host)) return;
+    if (!visible(panel.host) && !colocar(panel.host)) return;
     panel.mostrar(asin);
   }
 
-  revisar();
+  // Si algo falla se enseña en la página, en vez de quedarse sin panel y sin explicación.
+  let avisado = false;
+  function revisarSeguro() {
+    if (!vigente()) { clearInterval(reloj); return; }
+    try { revisar(); } catch (e) {
+      if (avisado || !document.body) return;
+      avisado = true;
+      const n = crear('div', { textContent: 'Script de Keepa, error: ' + ((e && e.message) || e) });
+      n.style.cssText = 'position:fixed;left:12px;right:12px;bottom:90px;z-index:2147483000;padding:12px;border-radius:10px;' +
+        'background:#8a1f2b;color:#fff;font:15px/1.4 -apple-system,sans-serif;text-align:center';
+      document.body.append(n);
+      setTimeout(() => n.remove(), 15000);
+    }
+  }
+
   // Repaso lento de fondo y repaso rápido justo después de tocar algo.
-  setInterval(() => { if (!document.hidden) revisar(); }, 2500);
+  const reloj = setInterval(() => { if (!document.hidden) revisarSeguro(); }, 2500);
+  revisarSeguro();
+  addEventListener('load', revisarSeguro);
+  addEventListener('pageshow', revisarSeguro);
   let repaso = 0;
-  const repasar = () => { clearTimeout(repaso); repaso = setTimeout(revisar, 600); };
+  const repasar = () => { clearTimeout(repaso); repaso = setTimeout(revisarSeguro, 600); };
   document.addEventListener('click', repasar, { passive: true, capture: true });
   addEventListener('popstate', repasar);
 
@@ -349,7 +383,7 @@
     };
 
     document.addEventListener('mouseover', (ev) => {
-      if (!ajustes.previa) return;
+      if (!ajustes.previa || !vigente()) return;
       const a = ev.target.closest && ev.target.closest('a[href]');
       if (a === enlaceActual) return;
       ocultar();
