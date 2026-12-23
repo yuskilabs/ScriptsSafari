@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gráfica de Keepa en Amazon (Safari)
 // @namespace    keepa-safari-stay
-// @version      1.5.1
+// @version      1.6.0
 // @author       yuskilabs
 // @description  Muestra el historial de precios de Keepa en las páginas de producto de Amazon. No oficial, sin relación con Keepa.
 // @match        *://*.amazon.es/*
@@ -56,6 +56,10 @@
     amazon: 1, new: 1, comonuevo: 1, bb: 0, salesrank: 0
   };
   try { Object.assign(ajustes, JSON.parse(localStorage.getItem(CLAVE)) || {}); } catch (e) { /* sin ajustes */ }
+  // Un periodo elegido con el antiguo deslizador pasa al botón más parecido.
+  if (!RANGOS.some(([d]) => d === ajustes.rango)) {
+    ajustes.rango = RANGOS.map(([d]) => d).sort((a, b) => Math.abs(Math.log(a / ajustes.rango)) - Math.abs(Math.log(b / ajustes.rango)))[0] || 180;
+  }
   const guardar = () => {
     try { localStorage.setItem(CLAVE, JSON.stringify(ajustes)); } catch (e) { /* modo privado */ }
   };
@@ -135,14 +139,6 @@
     return probar(url).catch(() => pedirConStay(url).then(probar));
   }
 
-  // Deslizador de 7 días a 10 años, con más precisión en los periodos cortos.
-  const MIN = 7;
-  const MAX = 3650;
-  const aDias = (v) => Math.round(MIN * Math.pow(MAX / MIN, v / 100));
-  const aPosicion = (d) => 100 * Math.log(d / MIN) / Math.log(MAX / MIN);
-  const textoDias = (d) => (d >= MAX ? 'Todo el historial' : d < 60 ? 'Últimos ' + d + ' días'
-    : d < 730 ? 'Últimos ' + Math.round(d / 30.4) + ' meses' : 'Últimos ' + (d / 365).toFixed(1).replace('.', ',') + ' años');
-
   // ---------- Panel en la página de producto ----------
 
   const CSS = `
@@ -157,9 +153,6 @@
     .seguir { font-size: 14px; font-weight: 600; line-height: 1; padding: 10px 14px; border-radius: 999px; background: #256a93; color: #fff; text-decoration: none; }
     .lienzo { padding: 0 10px; min-height: 120px; display: flex; align-items: center; justify-content: center; }
     .lienzo img { display: block; max-width: 100%; height: auto; }
-    .zoom { display: flex; align-items: center; gap: 10px; padding: 0 12px 6px; font-size: 13px; }
-    .zoom input { flex: 1; min-width: 0; height: 32px; margin: 0; accent-color: #256a93; }
-    .zoom span { min-width: 124px; }
     .grande { position: fixed; inset: 0; z-index: 2147483000; background: #fff; display: flex; flex-direction: column;
       padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
     .grande .barra { justify-content: space-between; font-size: 13px; color: #565959; }
@@ -198,21 +191,8 @@
 
     const ampliar = crear('button', { className: 'chip', type: 'button', textContent: 'Ampliar' });
     ampliar.addEventListener('click', abrirGrande);
-    const mando = crear('input', { type: 'range', min: 0, max: 100, step: 0.5 });
-    mando.setAttribute('aria-label', 'Periodo de la gráfica');
-    const periodo = crear('span');
-    const pintarZoom = () => { mando.value = aPosicion(ajustes.rango); periodo.textContent = textoDias(ajustes.rango); };
-    mando.addEventListener('input', () => { periodo.textContent = textoDias(aDias(+mando.value)); });
-    mando.addEventListener('change', () => {
-      ajustes.rango = aDias(+mando.value);
-      guardar();
-      chips.forEach((c) => c.pintar());
-      dibujar();
-    });
-    pintarZoom();
-
     const rangos = crear('div', { className: 'barra' },
-      ...RANGOS.map(([dias, t]) => chip(t, () => ajustes.rango === dias, () => { ajustes.rango = dias; pintarZoom(); dibujar(); })),
+      ...RANGOS.map(([dias, t]) => chip(t, () => ajustes.rango === dias, () => { ajustes.rango = dias; dibujar(); })),
       crear('span', { style: 'margin-left:auto' }), ampliar);
     const series = crear('div', { className: 'barra' },
       chip('Escala desde 0', () => ajustes.cero, () => { ajustes.cero = !ajustes.cero; dibujar(); }),
@@ -226,7 +206,7 @@
       series.append(chip('Vista previa al pasar el ratón', () => ajustes.previa, () => { ajustes.previa = !ajustes.previa; }));
     }
 
-    cuerpo.append(rangos, crear('div', { className: 'zoom' }, mando, periodo), lienzo, series);
+    cuerpo.append(rangos, lienzo, series);
     raiz.append(crear('style', { textContent: CSS }),
       crear('div', { className: 'caja' }, crear('div', { className: 'barra' }, titulo, seguir, enlace, seguimientos), cuerpo));
 
@@ -249,7 +229,7 @@
       const zona = crear('div', { className: 'desliza' }, crear('div', { className: 'aviso', style: 'margin:auto', textContent: 'Cargando gráfica…' }));
       const cerrar = crear('button', { className: 'chip', type: 'button', textContent: 'Cerrar' });
       const capa = crear('div', { className: 'grande' },
-        crear('div', { className: 'barra' }, crear('span', { textContent: textoDias(ajustes.rango) }), cerrar), zona);
+        crear('div', { className: 'barra' }, crear('span', { textContent: (RANGOS.find(([d]) => d === ajustes.rango) || [])[1] || '' }), cerrar), zona);
       capa.setAttribute('role', 'dialog');
       capa.setAttribute('aria-label', 'Gráfica ampliada');
       // Va aparte, colgada del final de la página, para que Amazon no la recorte.
