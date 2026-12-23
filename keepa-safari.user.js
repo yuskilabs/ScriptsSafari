@@ -1,7 +1,8 @@
 // ==UserScript==
 // @name         Gráfica de Keepa en Amazon (Safari)
 // @namespace    keepa-safari-stay
-// @version      1.4.0
+// @version      1.4.1
+// @author       yuskilabs
 // @description  Muestra el historial de precios de Keepa en las páginas de producto de Amazon. No oficial, sin relación con Keepa.
 // @match        *://*.amazon.es/*
 // @match        *://*.amazon.com/*
