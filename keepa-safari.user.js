@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gráfica de Keepa en Amazon (Safari)
 // @namespace    keepa-safari-stay
-// @version      1.4.1
+// @version      1.5.0
 // @author       yuskilabs
 // @description  Muestra el historial de precios de Keepa en las páginas de producto de Amazon. No oficial, sin relación con Keepa.
 // @match        *://*.amazon.es/*
@@ -42,14 +42,15 @@
   if (!TIENDAS[tld]) return;
 
   const RANGOS = [[30, '1 mes'], [90, '3 meses'], [180, '6 meses'], [365, '1 año'], [3650, 'Todo']];
+  // Clave, nombre del botón y número de la serie en Keepa (con color si hace falta).
   const SERIES = [
-    ['amazon', 'Amazon'], ['new', 'Nuevo'], ['used', 'Usado'],
-    ['bb', 'Buy Box'], ['wd', 'Segunda mano Amazon'], ['salesrank', 'Ranking de ventas']
+    ['amazon', 'Amazon', '0'], ['new', 'Nuevo', '1'], ['comonuevo', 'Como nuevo', '19:1b8a4b'],
+    ['bb', 'Buy Box', '18'], ['salesrank', 'Ranking de ventas', '3']
   ];
   const CLAVE = 'kps-ajustes';
   const ajustes = {
     rango: 180, abierto: true, previa: false, cero: false,
-    amazon: 1, new: 1, used: 0, bb: 0, wd: 0, salesrank: 0
+    amazon: 1, new: 1, comonuevo: 1, bb: 0, salesrank: 0
   };
   try { Object.assign(ajustes, JSON.parse(localStorage.getItem(CLAVE)) || {}); } catch (e) { /* sin ajustes */ }
   const guardar = () => {
@@ -95,7 +96,7 @@
   function urlGrafica(asin, tienda, ancho, alto, rango, series) {
     const p = new URLSearchParams({ asin, domain: tienda, width: ancho, height: alto, range: rango });
     p.set('yzoom', ajustes.cero ? 0 : 1);
-    for (const [id] of SERIES) p.set(id, series[id] ? 1 : 0);
+    p.set('types', SERIES.filter(([id]) => series[id]).map(([, , tipo]) => tipo).join(','));
     return 'https://graph.keepa.com/pricehistory.png?' + p;
   }
 
@@ -131,27 +132,6 @@
     return probar(url).catch(() => pedirConStay(url).then(probar));
   }
 
-  // Líneas guía que siguen al dedo o al ratón para leer fecha y precio en los ejes.
-  function ponerGuias(img) {
-    const v = crear('i', { className: 'guia v', hidden: true });
-    const h = crear('i', { className: 'guia h', hidden: true });
-    const marco = crear('div', { className: 'marco' }, img, v, h);
-    img.draggable = false;
-    const mover = (ev) => {
-      const c = marco.getBoundingClientRect();
-      const x = ev.clientX - c.left;
-      const y = ev.clientY - c.top;
-      const dentro = x >= 0 && y >= 0 && x <= c.width && y <= c.height;
-      v.hidden = h.hidden = !dentro;
-      v.style.left = x + 'px';
-      h.style.top = y + 'px';
-    };
-    marco.addEventListener('pointerdown', mover);
-    marco.addEventListener('pointermove', mover);
-    marco.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse') v.hidden = h.hidden = true; });
-    return marco;
-  }
-
   // Deslizador de 7 días a 10 años, con más precisión en los periodos cortos.
   const MIN = 7;
   const MAX = 3650;
@@ -174,10 +154,6 @@
     .seguir { font-size: 14px; font-weight: 600; line-height: 1; padding: 10px 14px; border-radius: 999px; background: #256a93; color: #fff; text-decoration: none; }
     .lienzo { padding: 0 10px; min-height: 120px; display: flex; align-items: center; justify-content: center; }
     .lienzo img { display: block; max-width: 100%; height: auto; }
-    .marco { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: crosshair; }
-    .guia { position: absolute; pointer-events: none; background: rgba(200, 30, 60, .75); }
-    .guia.v { top: 0; bottom: 0; width: 1px; }
-    .guia.h { left: 0; right: 0; height: 1px; }
     .zoom { display: flex; align-items: center; gap: 10px; padding: 0 12px 6px; font-size: 13px; }
     .zoom input { flex: 1; min-width: 0; height: 32px; margin: 0; accent-color: #256a93; }
     .zoom span { min-width: 124px; }
@@ -185,8 +161,7 @@
       padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
     .grande .barra { justify-content: space-between; font-size: 13px; color: #565959; }
     .desliza { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; display: flex; -webkit-overflow-scrolling: touch; }
-    .desliza .marco { margin: auto; flex: none; touch-action: pan-x pan-y; }
-    .desliza img { display: block; }
+    .desliza img { display: block; margin: auto; flex: none; }
     .aviso { font-size: 13px; color: #565959; padding: 24px 8px; text-align: center; }
     [hidden] { display: none !important; }
   `;
@@ -238,7 +213,12 @@
       crear('span', { style: 'margin-left:auto' }), ampliar);
     const series = crear('div', { className: 'barra' },
       chip('Escala desde 0', () => ajustes.cero, () => { ajustes.cero = !ajustes.cero; dibujar(); }),
-      ...SERIES.map(([id, t]) => chip(t, () => ajustes[id], () => { ajustes[id] = ajustes[id] ? 0 : 1; dibujar(); })));
+      ...SERIES.map(([id, t]) => chip(t, () => ajustes[id], () => {
+        // Siempre queda al menos una línea: sin ninguna, Keepa dibuja las suyas.
+        if (ajustes[id] && SERIES.filter(([x]) => ajustes[x]).length === 1) return;
+        ajustes[id] = ajustes[id] ? 0 : 1;
+        dibujar();
+      })));
     if (matchMedia('(hover: hover)').matches) {
       series.append(chip('Vista previa al pasar el ratón', () => ajustes.previa, () => { ajustes.previa = !ajustes.previa; }));
     }
@@ -293,7 +273,7 @@
         const ancho = apaisado ? Math.min(zona.clientWidth, Math.floor(zona.clientHeight * 1600 / alto)) : Math.max(zona.clientWidth, 1000);
         const real = Math.min(ancho, img.naturalWidth);
         img.style.cssText = 'max-width:none;width:' + real + 'px;height:auto';
-        zona.replaceChildren(ponerGuias(img));
+        zona.replaceChildren(img);
         zona.scrollLeft = zona.scrollWidth;
       }, () => {
         zona.replaceChildren(crear('div', { className: 'aviso', style: 'margin:auto', textContent: 'No se ha podido cargar la gráfica.' }));
@@ -318,7 +298,7 @@
       cargarImagen(url).then((img) => {
         if (mio !== turno) return;
         img.alt = 'Historial de precios de Keepa';
-        lienzo.replaceChildren(ponerGuias(img));
+        lienzo.replaceChildren(img);
       }, () => {
         if (mio !== turno) return;
         lienzo.replaceChildren(crear('div', { className: 'aviso', textContent: 'No se ha podido cargar la gráfica. Espera un minuto o ábrela en Keepa.' }));
