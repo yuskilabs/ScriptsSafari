@@ -256,6 +256,12 @@
       .then(run)
       .catch(() => {
         entry.failed = true;
+        if (entry.tries < 3) {
+          setTimeout(() => {
+            for (const [el, spot] of placed) if (spot.key === key && !spot.button) placed.delete(el);
+            schedule();
+          }, 2000);
+        }
         return null;
       });
     lookups.set(key, entry);
