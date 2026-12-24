@@ -271,7 +271,10 @@
   const visible = (el) => el.getClientRects().length > 0;
   function firstVisible(selectors) {
     for (const selector of [selectors].flat()) {
-      const el = Array.from(document.querySelectorAll(selector)).find(visible);
+      // Los avisos de cookies también llevan título: no cuentan.
+      const el = Array.from(document.querySelectorAll(selector)).find(
+        (found) => visible(found) && !found.closest('[role="dialog"], [aria-modal="true"], .fc-dialog')
+      );
       if (el) return el;
     }
     return null;
