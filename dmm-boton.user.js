@@ -82,16 +82,18 @@
 
   // Busca por nombre y año. Sin año solo vale un título idéntico: mejor sin
   // botón que con uno que lleve a otra película.
-  function byTitle(title, year, types = 'movie,show') {
+  function byTitle(title, year, types = 'movie,show', sameName = false) {
     if (!title) return Promise.resolve(null);
     const y = Number(year) || 0;
     const years = y ? `&years=${y - 1}-${y + 1}` : '';
     return trakt(`search/${types}?query=${encodeURIComponent(title)}${years}&limit=10`).then((found) => {
       const list = (found ?? []).map((r) => r[r.type]).filter((t) => t?.ids?.imdb);
       const same = list.filter((t) => plain(t.title) === plain(title));
-      const best = y
-        ? same.find((t) => t.year === y) ?? list.find((t) => t.year === y) ?? same[0]
-        : same[0];
+      const best =
+        same.find((t) => t.year === y) ??
+        same[0] ??
+        // Título traducido («Cadena perpetua»): decide el año.
+        (y && !sameName ? list.find((t) => t.year === y) : null);
       return imdbUrl(best?.ids.imdb);
     });
   }
@@ -153,7 +155,9 @@
 
   const byMetadata = () => {
     const meta = pageMetadata();
-    return meta ? byTitle(meta.title, meta.year, meta.types) : null;
+    if (!meta) return null;
+    // El año de estas fichas a veces es el de estreno en esa web.
+    return byTitle(meta.title, meta.year, meta.types, true);
   };
 
   // ---------- El botón ----------
@@ -501,7 +505,7 @@
       host: /^web\.stremio\.com$/,
       hash: true,
       path: /^#\/detail\/(?:movie|series)\/(tt\d+)/,
-      title: "div[class*='runtime-release-info-container']",
+      title: ["div[class*='facts-']", "div[class*='runtime-release-info-container']"],
       url: ([, id]) => imdbUrl(id),
     },
     { host: /\.wikipedia\.org$/, path: /^\/wiki\//, title: '#firstHeading', url: wikipediaUrl },
@@ -510,6 +514,23 @@
       path: /^\/(?:movies|dvd)\/[^/]+\/\d+\/?$/,
       title: 'h1',
       url: () => imdbUrl(pageImdbId()),
+    },
+    {
+      host: /^www\.netflix\.com$/,
+      path: /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?title\/(\d+)/,
+      title: ['h2', 'h1'],
+      url: ([, id]) => byWikidata('P1874', id),
+    },
+    {
+      host: /^www\.filmin\.es$/,
+      path: /^\/(pelicula|serie|corto)\/[^/]+/,
+      title: 'h1',
+      url: ([, kind]) => {
+        const h1 = document.querySelector('h1');
+        const facts = h1?.parentElement?.parentElement?.parentElement?.innerText ?? '';
+        const year = facts.match(/^\s*((?:19|20)\d\d)\b/m)?.[1];
+        return year ? byTitle(h1.textContent.trim(), year, kind === 'serie' ? 'show' : 'movie') : null;
+      },
     },
     { host: /^anidb\.net$/, path: /^\/anime\/(\d+)/, title: 'h1.anime', url: ([, id]) => animeUrl(id) },
     { host: /^myanimelist\.net$/, path: /^\/anime\/(\d+)/, title: 'h1.title-name', url: ([, id]) => animeUrl(null, id) },
