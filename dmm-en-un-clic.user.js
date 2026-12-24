@@ -1,21 +1,24 @@
 // ==UserScript==
-// @name         Botón DMM en webs de cine y series (Safari)
-// @namespace    dmm-boton-safari-stay
+// @name         DMM en un clic
+// @namespace    yuskilabs-dmm-en-un-clic
 // @version      1.0.0
 // @author       yuskilabs
-// @description  Añade un botón que abre la película, serie o anime en Debrid Media Manager desde IMDb, Google, FilmAffinity y muchas más webs. Basado en el script de Ben Adrian Sarmiento.
+// @description  Añade un botón que abre la película, serie o anime en Debrid Media Manager desde IMDb, Google, FilmAffinity y muchas más webs.
 // @license      MIT
 // @match        *://*/*
-// @updateURL    https://raw.githubusercontent.com/yuskilabs/ScriptsSafari/main/dmm-boton.user.js
-// @downloadURL  https://raw.githubusercontent.com/yuskilabs/ScriptsSafari/main/dmm-boton.user.js
+// @updateURL    https://raw.githubusercontent.com/yuskilabs/ScriptsSafari/main/dmm-en-un-clic.user.js
+// @downloadURL  https://raw.githubusercontent.com/yuskilabs/ScriptsSafari/main/dmm-en-un-clic.user.js
 // @run-at       document-end
 // @noframes
 // @grant        none
 // ==/UserScript==
 
 /*
- * Basado en "Debrid Media Manager" 1.8.23 (https://greasyfork.org/scripts/463268)
- * Copyright (c) Ben Adrian Sarmiento. Licencia MIT:
+ * DMM en un clic, de yuskilabs.
+ *
+ * Incluye partes de "Debrid Media Manager" 1.8.23
+ * (https://greasyfork.org/scripts/463268), Copyright (c) Ben Adrian Sarmiento.
+ * Su licencia MIT obliga a conservar este aviso:
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -166,6 +169,9 @@
     all: 'initial',
     display: 'inline-block',
     'box-sizing': 'border-box',
+    width: 'fit-content',
+    height: 'fit-content',
+    'align-self': 'center',
     margin: '0 0 0 8px',
     padding: '4px 7px',
     'border-radius': '5px',
@@ -448,7 +454,7 @@
       // Debajo del título: al lado se montaba sobre «Share».
       near: (el) => el.closest('.bigtext') ?? el,
       after: true,
-      css: { margin: '6px 0 2px' },
+      css: { margin: '6px 0 2px', 'align-self': 'flex-start' },
       url: ([, kind, id, slug, season]) =>
         season
           ? imdbIdFromPage(`/${kind}/${id}/${slug}`).then((imdb) => imdbUrl(imdb, season))
@@ -540,7 +546,6 @@
       host: /^www\.livechart\.me$/,
       path: /^\/anime\/\d+/,
       title: '.lc-anime-details-layout__title-bar .lcm3-app-bar__trailing-actions',
-      css: { 'align-self': 'center' },
       url: livechartUrl,
     },
   ];
