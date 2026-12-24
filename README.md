@@ -7,6 +7,7 @@ Scripts propios para Safari en iPhone, iPad y Mac. Se usan con un gestor como St
 | Script | Qué hace | Instalar |
 |---|---|---|
 | Gráfica de Keepa en Amazon | Muestra el historial de precios de Keepa en las páginas de producto de Amazon | [Instalar](https://raw.githubusercontent.com/yuskilabs/ScriptsSafari/main/keepa-safari.user.js) |
+| Botón DMM en webs de cine y series | Abre la película, serie o anime en Debrid Media Manager desde IMDb, Google, FilmAffinity y muchas más webs. Basado en el script de Ben Adrian Sarmiento (MIT) | [Instalar](https://raw.githubusercontent.com/yuskilabs/ScriptsSafari/main/dmm-boton.user.js) |
 
 ## Instalación
 
@@ -14,4 +15,4 @@ Scripts propios para Safari en iPhone, iPad y Mac. Se usan con un gestor como St
 2. Abre en Safari el enlace «Instalar» de la tabla.
 3. Acepta la instalación desde el gestor.
 
-No oficial, sin relación con Keepa ni con Amazon.
+No oficial, sin relación con Keepa, Amazon ni Debrid Media Manager.
